@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Object Detection — Live Camera | Haseeb Rasool</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #0b1220; color: #e8eef7; min-height: 100vh; }
+  header { padding: 18px 28px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e2a44; }
+  header h1 { font-size: 22px; }
+  header h1 span { color: #38bdf8; }
+  header p { color: #93a4bd; font-size: 13px; }
+  .wrap { display: flex; gap: 20px; padding: 22px 28px; flex-wrap: wrap; justify-content: center; }
+  .stage { position: relative; width: min(880px, 96vw); aspect-ratio: 16/10; background: #000; border-radius: 14px; overflow: hidden; border: 2px solid #1e2a44; }
+  video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .panel { width: 300px; background: #111a2e; border: 1px solid #1e2a44; border-radius: 14px; padding: 18px; }
+  .panel h2 { font-size: 15px; margin-bottom: 12px; color: #38bdf8; }
+  button { width: 100%; padding: 13px; font-size: 16px; font-weight: 600; border: 0; border-radius: 10px; background: #0284c7; color: #fff; cursor: pointer; }
+  button:disabled { background: #334155; cursor: wait; }
+  #status { margin: 12px 0; font-size: 14px; color: #93a4bd; }
+  .count { display: flex; justify-content: space-between; padding: 8px 10px; background: #0b1220; border-radius: 8px; margin-bottom: 7px; font-size: 15px; }
+  .count b { color: #38bdf8; }
+  .total { margin-top: 12px; font-size: 17px; font-weight: 700; }
+  .note { margin-top: 14px; font-size: 12px; color: #64748b; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>AI Object Detection <span>— Live Camera</span></h1>
+    <p>Real-time detection in the browser · COCO-SSD model · 80 object classes</p>
+  </div>
+  <p>Haseeb Rasool<br>BS Robotics &amp; AI, UOL</p>
+</header>
+
+<div class="wrap">
+  <div class="stage">
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="canvas"></canvas>
+  </div>
+  <div class="panel">
+    <h2>Controls</h2>
+    <button id="startBtn">Start Camera</button>
+    <div id="status">Model load ho raha hai...</div>
+    <h2>Detected Objects</h2>
+    <div id="counts"><p style="color:#64748b;font-size:14px;">Camera start karein, phir koi cheez dikhayein — bottle, chair, person, cell phone...</p></div>
+    <div class="total" id="total"></div>
+    <p class="note">Ye live demo browser mein chalta hai, kuch install nahi karna. Python version (YOLO11n + OpenCV) GitHub repo mein hai: haseebrasool11/ai-object-detection-system</p>
+  </div>
+</div>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const countsEl = document.getElementById('counts');
+const totalEl = document.getElementById('total');
+const startBtn = document.getElementById('startBtn');
+let model = null;
+let running = false;
+
+cocoSsd.load().then(m => {
+  model = m;
+  statusEl.textContent = 'Model ready hai. Start Camera dabayein.';
+}).catch(e => {
+  statusEl.textContent = 'Model load nahi hua: ' + e.message;
+});
+
+startBtn.onclick = async () => {
+  if (!model) { statusEl.textContent = 'Model abhi load ho raha hai, thora rukain.'; return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 800 }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    startBtn.disabled = true;
+    startBtn.textContent = 'Camera Chal Raha Hai';
+    statusEl.textContent = 'Live detection chal rahi hai. Cheez camera ke samne layein.';
+    running = true;
+    detectLoop();
+  } catch (e) {
+    statusEl.textContent = 'Camera nahi khula: ' + e.message + ' — browser mein Allow karein.';
+  }
+};
+
+async function detectLoop() {
+  if (!running) return;
+  const predictions = await model.detect(video);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const counts = {};
+  predictions.forEach(p => {
+    if (p.score < 0.45) return;
+    const [x, y, w, h] = p.bbox;
+    counts[p.class] = (counts[p.class] || 0) + 1;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, w, h);
+    const label = p.class + ' ' + Math.round(p.score * 100) + '%';
+    ctx.font = 'bold 20px Segoe UI, Arial';
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(x, y - 28, tw + 14, 28);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, x + 7, y - 7);
+  });
+  const entries = Object.entries(counts);
+  if (entries.length === 0) {
+    countsEl.innerHTML = '<p style="color:#64748b;font-size:14px;">Abhi kuch detect nahi hua. Cheez qareeb layein, roshni achi rakhein.</p>';
+    totalEl.textContent = '';
+  } else {
+    countsEl.innerHTML = entries.map(([name, n]) =>
+      '<div class="count"><span>' + name + '</span><b>' + n + '</b></div>').join('');
+    totalEl.textContent = 'Total: ' + entries.reduce((s, [, n]) => s + n, 0) + ' objects';
+  }
+  requestAnimationFrame(detectLoop);
+}
+</script>
+</body>
+</html>
