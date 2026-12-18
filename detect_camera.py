@@ -1,14 +1,13 @@
-"""
-AI Object Detection System - live camera par
-Camera se objects detect, bounding box aur count screen par.
-Band karne ke liye 'q' dabayein.
-"""
+# Object detection practice - live camera par
+# camera se objects dhundta hai aur screen par box + count dikhata hai
+# band karne ke liye q dabao
 from collections import Counter
 import cv2
 from ultralytics import YOLO
 
 model = YOLO("yolo11n.pt")
 
+# laptop ka camera kholo (0 matlab pehla camera)
 camera = cv2.VideoCapture(0)
 if not camera.isOpened():
     print("Camera nahi khula. Check karein camera laga hai ya nahi.")
@@ -34,7 +33,7 @@ while True:
                     (x1, max(y1 - 8, 15)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
 
-    # Count screen ke upar likhein
+    # count screen ke upar likh do
     summary = ", ".join(f"{k}: {v}" for k, v in counts.most_common())
     cv2.putText(frame, f"Total: {sum(counts.values())}  {summary}",
                 (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
